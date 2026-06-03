@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SHD-CCP | Container Dashboard</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0f051a;
+    --panel: #1d0a35;
+    --panel2: #261145;
+    --line: #3d1c6d;
+    --text: #e0d7ee;
+    --muted: #a491bc;
+    --accent: #bc13fe;
+    --accent-glow: 0 0 10px rgba(188, 19, 254, 0.4);
+    --warn: #00f3ff;
+    --bad: #ff00c1;
+    --good: #39ff14;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.45 'Inter', ui-sans-serif, system-ui, sans-serif;
+    background-image: 
+        radial-gradient(circle at 20% 30%, rgba(188, 19, 254, 0.05) 0%, transparent 40%),
+        radial-gradient(circle at 80% 70%, rgba(0, 243, 255, 0.05) 0%, transparent 40%);
+  }
+
+  header {
+    padding: 1rem 2rem;
+    background: rgba(15, 5, 26, 0.8);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo {
+    font-size: 1.2rem;
+    font-weight: 800;
+    color: #fff;
+    text-decoration: none;
+    letter-spacing: 1px;
+  }
+
+  .logo span { color: var(--warn); }
+
+  .nav-back {
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 0.9rem;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    transition: color 0.2s;
+  }
+
+  .nav-back:hover { color: var(--accent); }
+
+  .app {
+    display: grid;
+    grid-template-columns: 310px minmax(0, 1fr);
+    gap: 14px;
+    padding: 14px;
+    min-height: calc(100vh - 60px);
+  }
+  aside, main, .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+  aside { padding: 20px; }
+  main {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    min-width: 0;
+  }
+  h1, h2, p { margin: 0; }
+  
+  h2 { 
+    font-size: 11px; 
+    color: var(--warn); 
+    margin-bottom: 12px; 
+    text-transform: uppercase; 
+    letter-spacing: 1px;
+    font-weight: 700;
+  }
+  .sub { color: var(--muted); margin-top: 4px; font-size: 12px; }
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin: 20px 0 16px;
+  }
+  .tab {
+    border: 1px solid var(--line);
+    background: var(--panel2);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 10px;
+    cursor: pointer;
+    font-weight: 600;
+    transition: all 0.2s ease;
+    text-align: center;
+    font-size: 11px;
+    text-transform: uppercase;
+  }
+  .tab.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: var(--accent-glow);
+    background: rgba(188, 19, 254, 0.05);
+  }
+  .form { display: none; }
+  .form.active { display: block; }
+  label {
+    display: block;
+    color: var(--muted);
+    font-size: 11px;
+    margin: 14px 0 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  input, select {
+    width: 100%;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 12px;
+    font: 13px/1.3 ui-monospace, monospace;
+    transition: border-color 0.2s;
+  }
+  input:focus, select:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  input[type="checkbox"] {
+    width: auto;
+    margin-right: 10px;
+    accent-color: var(--accent);
+  }
+  .inline {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    color: var(--muted);
+    margin-top: 12px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  button.primary {
+    width: 100%;
+    border: 0;
+    background: var(--accent);
+    color: #fff;
+    font-weight: 800;
+    border-radius: 8px;
+    padding: 12px;
+    margin-top: 18px;
+    cursor: pointer;
+    box-shadow: var(--accent-glow);
+    transition: transform 0.1s, box-shadow 0.2s;
+  }
+  button.primary:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 0 15px rgba(188, 19, 254, 0.6);
+  }
+  button.primary:disabled { opacity: .4; cursor: wait; transform: none; }
+  .toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid var(--line);
+    padding: 16px 20px;
+    background: rgba(255,255,255,0.02);
+  }
+  .status {
+    color: var(--warn);
+    white-space: nowrap;
+    font-weight: 600;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+  .content {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-rows: min-content;
+    gap: 12px;
+    padding: 20px;
+    overflow: auto;
+  }
+  .card { padding: 14px; background: var(--panel2); min-width: 0; }
+  .card .k { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .card .v { margin-top: 6px; font: 15px/1.2 ui-monospace, monospace; overflow-wrap: anywhere; color: #fff; }
+  .output {
+    grid-column: 1 / -1;
+    background: #050208;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px;
+    min-height: 320px;
+    white-space: pre-wrap;
+    overflow: auto;
+    font: 12px/1.6 ui-monospace, monospace;
+    color: var(--muted);
+  }
+  .ok { color: var(--good); border-color: rgba(57, 255, 20, 0.2); }
+  .err { color: var(--bad); border-color: rgba(255, 0, 193, 0.2); }
+  .hint {
+    margin-top: 16px;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  @media (max-width: 920px) {
+    .app { grid-template-columns: 1fr; }
+    .content { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 560px) {
+    .content, .inline { grid-template-columns: 1fr; }
+    .toolbar { align-items: flex-start; flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <a href="index.html" class="logo">SHD<span>CCP</span></a>
+  <a href="index.html" class="nav-back">← Back to Services</a>
+</header>
+<div class="app">
+  <aside>
+    <h2 style="color:#fff;font-size:18px;margin-bottom:4px;">Container Service</h2>
+    <p class="sub">Lossless file, ZIP, and folder container</p>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="encode">Encode</button>
+      <button class="tab" data-tab="decode">Decode</button>
+      <button class="tab" data-tab="info">Info</button>
+    </div>
+
+    <section class="form active" id="encode">
+      <h2>Encode</h2>
+      <label>Input file or folder path</label>
+      <input id="encInput" placeholder="C:\path\file.zip or C:\path\folder">
+      <label>Output .shdccp path</label>
+      <input id="encOutput" placeholder="optional, auto if blank">
+      <div class="inline">
+        <div>
+          <label>Codec</label>
+          <select id="encCodec">
+            <option value="auto">auto</option>
+            <option value="shd">shd</option>
+            <option value="deflate">deflate</option>
+            <option value="brotli">brotli</option>
+            <option value="store">store</option>
+          </select>
+        </div>
+        <div>
+          <label>Chunk size</label>
+          <input id="encChunk" value="4m">
+        </div>
+      </div>
+      <label class="check"><input id="encKeepZip" type="checkbox">Keep temporary ZIP for folders</label>
+      <button class="primary" data-action="encode">Encode</button>
+      <p class="hint">Note: This UI requires the SHD-CCP GUI server running at its default port.</p>
+    </section>
+
+    <section class="form" id="decode">
+      <h2>Decode</h2>
+      <label>Container path</label>
+      <input id="decInput" placeholder="C:\path\archive.shdccp">
+      <label>Output file or folder path</label>
+      <input id="decOutput" placeholder="optional, auto if blank">
+      <label class="check"><input id="decForce" type="checkbox" checked>Overwrite output if it exists</label>
+      <label class="check"><input id="decKeepZip" type="checkbox">Keep decoded internal ZIP for folders</label>
+      <button class="primary" data-action="decode">Decode</button>
+    </section>
+
+    <section class="form" id="info">
+      <h2>Info</h2>
+      <label>Container path</label>
+      <input id="infoInput" placeholder="C:\path\archive.shdccp">
+      <button class="primary" data-action="info">Inspect</button>
+    </section>
+  </aside>
+
+  <main>
+    <div class="toolbar">
+      <div>
+        <h2 style="margin:0;color:var(--accent)">Operation Result</h2>
+        <p class="sub" id="lastPath">Ready</p>
+      </div>
+      <div class="status" id="status">Idle</div>
+    </div>
+    <div class="content">
+      <div class="card"><div class="k">Result</div><div class="v" id="resultState">-</div></div>
+      <div class="card"><div class="k">Elapsed</div><div class="v" id="elapsed">-</div></div>
+      <div class="card"><div class="k">Input</div><div class="v" id="inputState">-</div></div>
+      <div class="card"><div class="k">Mode</div><div class="v" id="modeState">-</div></div>
+      <pre class="output" id="output">Run an operation to see CLI output here.</pre>
+    </div>
+  </main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const tabs = document.querySelectorAll('.tab');
+const forms = document.querySelectorAll('.form');
+const buttons = document.querySelectorAll('button.primary');
+
+tabs.forEach(tab => {
+  tab.addEventListener('click', () => {
+    tabs.forEach(t => t.classList.remove('active'));
+    forms.forEach(f => f.classList.remove('active'));
+    tab.classList.add('active');
+    $(tab.dataset.tab).classList.add('active');
+  });
+});
+
+function setBusy(busy) {
+  buttons.forEach(button => button.disabled = busy);
+  $('status').textContent = busy ? 'Running...' : 'Idle';
+}
+
+function renderResult(action, result, inputPath) {
+  const text = [result.stdout || '', result.stderr || '', result.error || ''].filter(Boolean).join('\n');
+  $('output').textContent = text || '(no output)';
+  $('output').className = 'output ' + (result.ok ? 'ok' : 'err');
+  $('resultState').textContent = result.ok ? 'OK' : 'Failed';
+  $('elapsed').textContent = typeof result.ms === 'number' ? (result.ms / 1000).toFixed(2) + 's' : '-';
+  $('inputState').textContent = inputPath || '-';
+  $('modeState').textContent = action;
+  $('lastPath').textContent = inputPath || 'Ready';
+}
+
+async function postJson(url, body) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  const data = await res.json();
+  data.ok = data.ok && res.ok;
+  return data;
+}
+
+async function run(action) {
+  setBusy(true);
+  try {
+    let result;
+    let inputPath;
+    const API_BASE = ''; // Assumes same origin or relative
+    if (action === 'encode') {
+      inputPath = $('encInput').value.trim();
+      result = await postJson(API_BASE + '/api/encode', {
+        input: inputPath,
+        output: $('encOutput').value.trim(),
+        codec: $('encCodec').value,
+        chunk: $('encChunk').value.trim(),
+        keepZip: $('encKeepZip').checked
+      });
+    } else if (action === 'decode') {
+      inputPath = $('decInput').value.trim();
+      result = await postJson(API_BASE + '/api/decode', {
+        input: inputPath,
+        output: $('decOutput').value.trim(),
+        force: $('decForce').checked,
+        keepZip: $('decKeepZip').checked
+      });
+    } else {
+      inputPath = $('infoInput').value.trim();
+      const res = await fetch(API_BASE + '/api/info?file=' + encodeURIComponent(inputPath));
+      result = await res.json();
+      result.ok = result.ok && res.ok;
+    }
+    renderResult(action, result, inputPath);
+  } catch (err) {
+    renderResult(action, { ok: false, error: err.message }, '');
+  } finally {
+    setBusy(false);
+  }
+}
+
+document.querySelectorAll('[data-action]').forEach(button => {
+  button.addEventListener('click', () => run(button.dataset.action));
+});
+
+fetch('/api/health')
+  .then(r => r.json())
+  .then(data => { $('status').textContent = data.ok ? 'Connected' : 'Unavailable'; })
+  .catch(() => { $('status').textContent = 'Unavailable'; });
+</script>
+</body>
+</html>

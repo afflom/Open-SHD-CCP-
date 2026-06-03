@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SHD-CCP Hybrid Codec Prototype</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #08090d;
+    --panel: #10131a;
+    --panel-2: #151923;
+    --line: #2a3140;
+    --text: #e7ecf4;
+    --muted: #8a94a8;
+    --accent: #35d0b2;
+    --accent-2: #e8c44f;
+    --bad: #ff6378;
+    --good: #5ee28a;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  .app {
+    display: grid;
+    grid-template-columns: 330px minmax(0, 1fr) 330px;
+    gap: 14px;
+    min-height: 100vh;
+    padding: 14px;
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 14px;
+  }
+
+  h1, h2, h3, p { margin: 0; }
+
+  h1 {
+    font-size: 20px;
+    letter-spacing: 0;
+    color: var(--accent);
+  }
+
+  h2 {
+    font-size: 13px;
+    color: var(--accent);
+    margin-bottom: 12px;
+  }
+
+  h3 {
+    font-size: 11px;
+    color: var(--muted);
+    margin: 14px 0 8px;
+    text-transform: uppercase;
+  }
+
+  .topline {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .topline p { color: var(--muted); }
+
+  .control { margin-bottom: 11px; }
+
+  label {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 11px;
+    margin-bottom: 5px;
+  }
+
+  label span:last-child { color: var(--text); }
+
+  input[type="range"], select, input[type="file"] {
+    width: 100%;
+  }
+
+  input[type="range"] { accent-color: var(--accent); }
+
+  select, input[type="file"] {
+    background: #0a0d13;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    color: var(--text);
+    padding: 8px;
+  }
+
+  button {
+    width: 100%;
+    border: 0;
+    border-radius: 6px;
+    padding: 10px 12px;
+    margin-top: 8px;
+    background: var(--accent);
+    color: #05110f;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  button.secondary {
+    background: #222938;
+    color: var(--text);
+    border: 1px solid var(--line);
+  }
+
+  button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .viewer {
+    display: grid;
+    grid-template-rows: minmax(340px, 1fr) auto;
+    gap: 14px;
+  }
+
+  .canvases {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+
+  .canvas-shell {
+    background: #05070a;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow: hidden;
+    min-height: 340px;
+    display: grid;
+    grid-template-rows: auto 1fr;
+  }
+
+  .canvas-title {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    color: var(--muted);
+    background: #0d1017;
+    border-bottom: 1px solid var(--line);
+    font-size: 11px;
+  }
+
+  canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  #tileCanvas {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+    image-rendering: pixelated;
+    background: #05070a;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+  }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .stat {
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 8px;
+    min-width: 0;
+  }
+
+  .stat .k {
+    color: var(--muted);
+    font-size: 10px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .stat .v {
+    margin-top: 3px;
+    font-size: 15px;
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+
+  .log {
+    height: 170px;
+    overflow: auto;
+    background: #070a10;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 8px;
+    color: var(--muted);
+    font-size: 11px;
+  }
+
+  .log div { margin-bottom: 3px; }
+  .ok { color: var(--good); }
+  .warn { color: var(--accent-2); }
+  .err { color: var(--bad); }
+
+  .mini {
+    color: var(--muted);
+    font-size: 11px;
+    margin-top: 8px;
+  }
+
+  @media (max-width: 1050px) {
+    .app { grid-template-columns: 1fr; }
+    .topline { align-items: flex-start; flex-direction: column; }
+  }
+
+  @media (max-width: 720px) {
+    .canvases, .stats { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main class="app">
+  <section class="topline">
+    <div>
+      <h1>SHD-CCP Hybrid Codec</h1>
+      <p>Parametric model + adaptive residuals + RGBA tile packing + round-trip validation</p>
+    </div>
+    <p id="packageState">No package encoded</p>
+  </section>
+
+  <section class="panel">
+    <h2>Encoder</h2>
+
+    <h3>Model</h3>
+    <div class="control">
+      <label for="pointCount"><span>Points</span><span id="pointCountValue"></span></label>
+      <input id="pointCount" type="range" min="64" max="8192" step="64" value="2048">
+    </div>
+    <div class="control">
+      <label for="frequency"><span>Frequency</span><span id="frequencyValue"></span></label>
+      <input id="frequency" type="range" min="0.5" max="12" step="0.1" value="4.7">
+    </div>
+    <div class="control">
+      <label for="harmonics"><span>Harmonics</span><span id="harmonicsValue"></span></label>
+      <input id="harmonics" type="range" min="1" max="8" step="1" value="4">
+    </div>
+    <div class="control">
+      <label for="distortion"><span>Source detail</span><span id="distortionValue"></span></label>
+      <input id="distortion" type="range" min="0" max="0.8" step="0.01" value="0.22">
+    </div>
+
+    <h3>Residual Codec</h3>
+    <div class="control">
+      <label for="resBits"><span>Residual bits</span><span id="resBitsValue"></span></label>
+      <input id="resBits" type="range" min="4" max="16" step="1" value="10">
+    </div>
+    <div class="control">
+      <label for="tileSize"><span>Tile size</span><span id="tileSizeValue"></span></label>
+      <select id="tileSize">
+        <option value="64">64 x 64</option>
+        <option value="128" selected>128 x 128</option>
+        <option value="256">256 x 256</option>
+      </select>
+    </div>
+
+    <button id="encodeBtn">Generate And Encode</button>
+    <button id="downloadBtn" class="secondary" disabled>Download Package</button>
+    <p class="mini">The package stores the compact model, per-axis residual ranges, packed tile bytes, and validation metadata.</p>
+  </section>
+
+  <section class="viewer">
+    <div class="canvases">
+      <div class="canvas-shell">
+        <div class="canvas-title"><span>Original</span><span id="originalMeta">-</span></div>
+        <canvas id="originalCanvas"></canvas>
+      </div>
+      <div class="canvas-shell">
+        <div class="canvas-title"><span>Decoded</span><span id="decodedMeta">-</span></div>
+        <canvas id="decodedCanvas"></canvas>
+      </div>
+    </div>
+
+    <div class="stats" id="stats"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Decoder</h2>
+    <div class="control">
+      <label for="fileInput"><span>Import package</span><span>.json</span></label>
+      <input id="fileInput" type="file" accept="application/json,.json">
+    </div>
+    <button id="decodeBtn" class="secondary" disabled>Decode Current Package</button>
+
+    <h3>Tile Preview</h3>
+    <canvas id="tileCanvas" width="128" height="128"></canvas>
+
+    <h3>Log</h3>
+    <div class="log" id="log"></div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const PHI = 1.618033988749895;
+  const MAGIC = 'SHDCCP-HYBRID';
+  const VERSION = 1;
+  const HEADER_BYTES = 128;
+
+  const state = {
+    package: null,
+    original: [],
+    decoded: [],
+    rotation: 0,
+    dragging: false,
+    lastX: 0
+  };
+
+  const els = {
+    pointCount: document.getElementById('pointCount'),
+    frequency: document.getElementById('frequency'),
+    harmonics: document.getElementById('harmonics'),
+    distortion: document.getElementById('distortion'),
+    resBits: document.getElementById('resBits'),
+    tileSize: document.getElementById('tileSize'),
+    pointCountValue: document.getElementById('pointCountValue'),
+    frequencyValue: document.getElementById('frequencyValue'),
+    harmonicsValue: document.getElementById('harmonicsValue'),
+    distortionValue: document.getElementById('distortionValue'),
+    resBitsValue: document.getElementById('resBitsValue'),
+    tileSizeValue: document.getElementById('tileSizeValue'),
+    originalCanvas: document.getElementById('originalCanvas'),
+    decodedCanvas: document.getElementById('decodedCanvas'),
+    tileCanvas: document.getElementById('tileCanvas'),
+    originalMeta: document.getElementById('originalMeta'),
+    decodedMeta: document.getElementById('decodedMeta'),
+    stats: document.getElementById('stats'),
+    log: document.getElementById('log'),
+    packageState: document.getElementById('packageState'),
+    encodeBtn: document.getElementById('encodeBtn'),
+    decodeBtn: document.getElementById('decodeBtn'),
+    downloadBtn: document.getElementById('downloadBtn'),
+    fileInput: document.getElementById('fileInput')
+  };
+
+  function log(message, cls = '') {
+    const line = document.createElement('div');
+    line.className = cls;
+    line.textContent = `${new Date().toLocaleTimeString()}  ${message}`;
+    els.log.prepend(line);
+  }
+
+  function modelPoint(i, count, frequency, harmonics) {
+    const t = (i / count) * Math.PI * 2;
+    let x = 0;
+    let y = 0;
+    let z = 0;
+    for (let h = 1; h <= harmonics; h++) {
+      const amp = 1 / h;
+      const f = frequency * h * PHI;
+      const r = 1.7 + Math.sin(t * (1.3 + h) * PHI) * 0.34 * amp;
+      x += Math.cos(t * f) * Math.cos(t * h) * r * amp;
+      y += Math.sin(t * (f * 0.91 + 0.2)) * Math.cos(t * (h + 0.5)) * r * amp;
+      z += Math.sin(t * h + Math.cos(t * f) * 0.3) * amp;
+    }
+    return { x, y, z };
+  }
+
+  function residualDetail(i, count, distortion) {
+    const t = (i / count) * Math.PI * 2;
+    const envelope = 0.45 + 0.55 * Math.sin(t * 2.0) ** 2;
+    return {
+      x: distortion * envelope * (0.62 * Math.sin(t * 17.0 + PHI) + 0.18 * Math.sin(t * 43.0)),
+      y: distortion * envelope * (0.50 * Math.cos(t * 19.0) + 0.16 * Math.sin(t * 37.0 + 1.7)),
+      z: distortion * envelope * (0.58 * Math.sin(t * 13.0 + Math.cos(t * 5.0)) + 0.12 * Math.cos(t * 31.0))
+    };
+  }
+
+  function generateOriginal(config) {
+    const points = [];
+    for (let i = 0; i < config.count; i++) {
+      const base = modelPoint(i, config.count, config.frequency, config.harmonics);
+      const detail = residualDetail(i, config.count, config.distortion);
+      points.push({
+        x: base.x + detail.x,
+        y: base.y + detail.y,
+        z: base.z + detail.z
+      });
+    }
+    return points;
+  }
+
+  function residualsFor(points, config) {
+    const residuals = points.map((p, i) => {
+      const base = modelPoint(i, config.count, config.frequency, config.harmonics);
+      return { x: p.x - base.x, y: p.y - base.y, z: p.z - base.z };
+    });
+    const ranges = ['x', 'y', 'z'].map(axis => {
+      let maxAbs = 0.000001;
+      for (const r of residuals) maxAbs = Math.max(maxAbs, Math.abs(r[axis]));
+      return maxAbs;
+    });
+    return { residuals, ranges };
+  }
+
+  function quantizeSigned(value, maxAbs, bits) {
+    const levels = (1 << bits) - 1;
+    const n = Math.max(-1, Math.min(1, value / maxAbs));
+    return Math.round(((n + 1) * 0.5) * levels);
+  }
+
+  function dequantizeSigned(value, maxAbs, bits) {
+    const levels = (1 << bits) - 1;
+    return ((value / levels) * 2 - 1) * maxAbs;
+  }
+
+  function bitPack(values, bits) {
+    const bytes = [];
+    let bucket = 0;
+    let bucketBits = 0;
+    const mask = (1 << bits) - 1;
+    for (const value of values) {
+      bucket |= (value & mask) << bucketBits;
+      bucketBits += bits;
+      while (bucketBits >= 8) {
+        bytes.push(bucket & 255);
+        bucket >>>= 8;
+        bucketBits -= 8;
+      }
+    }
+    if (bucketBits > 0) bytes.push(bucket & 255);
+    return new Uint8Array(bytes);
+  }
+
+  function bitUnpack(bytes, bits, count) {
+    const values = [];
+    let bucket = 0;
+    let bucketBits = 0;
+    let idx = 0;
+    const mask = (1 << bits) - 1;
+    while (values.length < count && idx < bytes.length) {
+      bucket |= bytes[idx++] << bucketBits;
+      bucketBits += 8;
+      while (bucketBits >= bits && values.length < count) {
+        values.push(bucket & mask);
+        bucket >>>= bits;
+        bucketBits -= bits;
+      }
+    }
+    return values;
+  }
+
+  function checksum(bytes) {
+    let h = 2166136261;
+    for (const b of bytes) {
+      h ^= b;
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function makeHeaderBytes(meta) {
+    const bytes = new Uint8Array(HEADER_BYTES);
+    for (let i = 0; i < MAGIC.length; i++) bytes[i] = MAGIC.charCodeAt(i);
+    const view = new DataView(bytes.buffer);
+    view.setUint16(24, VERSION, true);
+    view.setUint16(26, meta.bits, true);
+    view.setUint32(28, meta.count, true);
+    view.setUint32(32, meta.tileSize, true);
+    view.setUint32(36, meta.payloadLength, true);
+    view.setUint32(40, meta.checksum, true);
+    view.setFloat32(44, meta.frequency, true);
+    view.setUint16(48, meta.harmonics, true);
+    view.setFloat32(52, meta.ranges[0], true);
+    view.setFloat32(56, meta.ranges[1], true);
+    view.setFloat32(60, meta.ranges[2], true);
+    return bytes;
+  }
+
+  function bytesToBase64(bytes) {
+    let s = '';
+    for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return btoa(s);
+  }
+
+  function base64ToBytes(b64) {
+    const s = atob(b64);
+    const bytes = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
+    return bytes;
+  }
+
+  function encode(points, config) {
+    const { residuals, ranges } = residualsFor(points, config);
+    const values = [];
+    for (const r of residuals) {
+      values.push(
+        quantizeSigned(r.x, ranges[0], config.bits),
+        quantizeSigned(r.y, ranges[1], config.bits),
+        quantizeSigned(r.z, ranges[2], config.bits)
+      );
+    }
+
+    const payload = bitPack(values, config.bits);
+    const payloadChecksum = checksum(payload);
+    const header = makeHeaderBytes({
+      bits: config.bits,
+      count: config.count,
+      tileSize: config.tileSize,
+      payloadLength: payload.length,
+      checksum: payloadChecksum,
+      frequency: config.frequency,
+      harmonics: config.harmonics,
+      ranges
+    });
+
+    const totalBytes = header.length + payload.length;
+    const tilePixels = config.tileSize * config.tileSize;
+    const tilesNeeded = Math.ceil(totalBytes / (tilePixels * 4));
+    const bytes = new Uint8Array(tilesNeeded * tilePixels * 4);
+    bytes.set(header, 0);
+    bytes.set(payload, header.length);
+
+    return {
+      magic: MAGIC,
+      version: VERSION,
+      createdAt: new Date().toISOString(),
+      model: {
+        count: config.count,
+        frequency: config.frequency,
+        harmonics: config.harmonics
+      },
+      residual: {
+        bits: config.bits,
+        ranges,
+        payloadLength: payload.length,
+        checksum: payloadChecksum
+      },
+      tile: {
+        size: config.tileSize,
+        count: tilesNeeded,
+        rgbaBytesBase64: bytesToBase64(bytes)
+      }
+    };
+  }
+
+  function decode(pkg) {
+    if (!pkg || pkg.magic !== MAGIC) throw new Error('Not a SHD-CCP hybrid package');
+    const bytes = base64ToBytes(pkg.tile.rgbaBytesBase64);
+    const payloadStart = HEADER_BYTES;
+    const payloadEnd = payloadStart + pkg.residual.payloadLength;
+    const payload = bytes.slice(payloadStart, payloadEnd);
+    const gotChecksum = checksum(payload);
+    if (gotChecksum !== pkg.residual.checksum) {
+      throw new Error(`Checksum mismatch: ${gotChecksum} != ${pkg.residual.checksum}`);
+    }
+
+    const totalValues = pkg.model.count * 3;
+    const values = bitUnpack(payload, pkg.residual.bits, totalValues);
+    const points = [];
+    for (let i = 0; i < pkg.model.count; i++) {
+      const base = modelPoint(i, pkg.model.count, pkg.model.frequency, pkg.model.harmonics);
+      const ix = i * 3;
+      points.push({
+        x: base.x + dequantizeSigned(values[ix], pkg.residual.ranges[0], pkg.residual.bits),
+        y: base.y + dequantizeSigned(values[ix + 1], pkg.residual.ranges[1], pkg.residual.bits),
+        z: base.z + dequantizeSigned(values[ix + 2], pkg.residual.ranges[2], pkg.residual.bits)
+      });
+    }
+    return points;
+  }
+
+  function validate(original, decoded) {
+    let max = 0;
+    let sum = 0;
+    for (let i = 0; i < original.length; i++) {
+      const dx = original[i].x - decoded[i].x;
+      const dy = original[i].y - decoded[i].y;
+      const dz = original[i].z - decoded[i].z;
+      const e = Math.hypot(dx, dy, dz);
+      max = Math.max(max, e);
+      sum += e;
+    }
+    return { max, avg: sum / original.length };
+  }
+
+  function rawFloatBytes(points) {
+    return points.length * 3 * 4;
+  }
+
+  function fmtBytes(n) {
+    if (n < 1024) return `${n} B`;
+    if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / 1048576).toFixed(2)} MB`;
+  }
+
+  function setStats(items) {
+    els.stats.innerHTML = items.map(([k, v]) => `
+      <div class="stat">
+        <div class="k">${k}</div>
+        <div class="v">${v}</div>
+      </div>
+    `).join('');
+  }
+
+  function resizeCanvas(canvas) {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.floor(rect.width * dpr));
+    const h = Math.max(1, Math.floor(rect.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+  }
+
+  function bounds(points) {
+    const b = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
+    const c = Math.cos(state.rotation);
+    const s = Math.sin(state.rotation);
+    for (const p of points) {
+      const x = p.x * c - p.z * s;
+      const y = p.y;
+      b.minX = Math.min(b.minX, x);
+      b.maxX = Math.max(b.maxX, x);
+      b.minY = Math.min(b.minY, y);
+      b.maxY = Math.max(b.maxY, y);
+    }
+    return b;
+  }
+
+  function drawPoints(canvas, points, colorA, colorB) {
+    resizeCanvas(canvas);
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#05070a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (!points.length) return;
+
+    const b = bounds(points);
+    const sx = canvas.width / Math.max(0.001, b.maxX - b.minX);
+    const sy = canvas.height / Math.max(0.001, b.maxY - b.minY);
+    const scale = Math.min(sx, sy) * 0.82;
+    const ox = canvas.width * 0.5 - ((b.minX + b.maxX) * 0.5) * scale;
+    const oy = canvas.height * 0.5 + ((b.minY + b.maxY) * 0.5) * scale;
+    const c = Math.cos(state.rotation);
+    const s = Math.sin(state.rotation);
+
+    ctx.lineWidth = Math.max(1, canvas.width / 900);
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1];
+      const p = points[i];
+      const ax = (a.x * c - a.z * s) * scale + ox;
+      const ay = -(a.y) * scale + oy;
+      const px = (p.x * c - p.z * s) * scale + ox;
+      const py = -(p.y) * scale + oy;
+      const t = i / points.length;
+      ctx.strokeStyle = lerpColor(colorA, colorB, t);
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(px, py);
+      ctx.stroke();
+    }
+  }
+
+  function lerpColor(a, b, t) {
+    const ar = parseInt(a.slice(1, 3), 16);
+    const ag = parseInt(a.slice(3, 5), 16);
+    const ab = parseInt(a.slice(5, 7), 16);
+    const br = parseInt(b.slice(1, 3), 16);
+    const bg = parseInt(b.slice(3, 5), 16);
+    const bb = parseInt(b.slice(5, 7), 16);
+    const r = Math.round(ar + (br - ar) * t).toString(16).padStart(2, '0');
+    const g = Math.round(ag + (bg - ag) * t).toString(16).padStart(2, '0');
+    const bl = Math.round(ab + (bb - ab) * t).toString(16).padStart(2, '0');
+    return `#${r}${g}${bl}`;
+  }
+
+  function drawTile(pkg) {
+    const canvas = els.tileCanvas;
+    const size = pkg.tile.size;
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+    const bytes = base64ToBytes(pkg.tile.rgbaBytesBase64);
+    const img = ctx.createImageData(size, size);
+    img.data.set(bytes.slice(0, size * size * 4));
+    ctx.putImageData(img, 0, 0);
+  }
+
+  function render() {
+    drawPoints(els.originalCanvas, state.original, '#35d0b2', '#e8c44f');
+    drawPoints(els.decodedCanvas, state.decoded, '#6bb8ff', '#ff6378');
+  }
+
+  function currentConfig() {
+    return {
+      count: Number(els.pointCount.value),
+      frequency: Number(els.frequency.value),
+      harmonics: Number(els.harmonics.value),
+      distortion: Number(els.distortion.value),
+      bits: Number(els.resBits.value),
+      tileSize: Number(els.tileSize.value)
+    };
+  }
+
+  function updateLabels() {
+    els.pointCountValue.textContent = Number(els.pointCount.value).toLocaleString();
+    els.frequencyValue.textContent = Number(els.frequency.value).toFixed(1);
+    els.harmonicsValue.textContent = els.harmonics.value;
+    els.distortionValue.textContent = Number(els.distortion.value).toFixed(2);
+    els.resBitsValue.textContent = `${els.resBits.value}-bit`;
+    els.tileSizeValue.textContent = `${els.tileSize.value} px`;
+  }
+
+  function runEncode() {
+    const config = currentConfig();
+    state.original = generateOriginal(config);
+    state.package = encode(state.original, config);
+    state.decoded = decode(state.package);
+    const error = validate(state.original, state.decoded);
+    const raw = rawFloatBytes(state.original);
+    const payload = state.package.residual.payloadLength + HEADER_BYTES;
+    const tileBytes = base64ToBytes(state.package.tile.rgbaBytesBase64).length;
+    const ratio = raw / payload;
+
+    drawTile(state.package);
+    render();
+    els.decodeBtn.disabled = false;
+    els.downloadBtn.disabled = false;
+    els.packageState.textContent = `${state.package.tile.count} tile(s), ${fmtBytes(payload)} useful payload`;
+    els.originalMeta.textContent = `${state.original.length.toLocaleString()} pts`;
+    els.decodedMeta.textContent = `max error ${error.max.toExponential(2)}`;
+    setStats([
+      ['Raw float stream', fmtBytes(raw)],
+      ['Model + residual', fmtBytes(payload)],
+      ['Compression ratio', `${ratio.toFixed(2)}x`],
+      ['Avg error', error.avg.toExponential(2)],
+      ['Max error', error.max.toExponential(2)],
+      ['Tile container', fmtBytes(tileBytes)],
+      ['Residual range X', state.package.residual.ranges[0].toFixed(4)],
+      ['Checksum', state.package.residual.checksum.toString(16)]
+    ]);
+    log(`Encoded ${config.count} points with ${config.bits}-bit residuals`, 'ok');
+  }
+
+  function runDecode() {
+    try {
+      state.decoded = decode(state.package);
+      const message = state.original.length === state.decoded.length
+        ? `Decoded ${state.decoded.length} points and checksum passed`
+        : `Decoded ${state.decoded.length} imported points`;
+      drawTile(state.package);
+      render();
+      els.decodedMeta.textContent = `${state.decoded.length.toLocaleString()} pts`;
+      log(message, 'ok');
+    } catch (err) {
+      log(err.message, 'err');
+    }
+  }
+
+  function downloadPackage() {
+    const blob = new Blob([JSON.stringify(state.package, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `shd-ccp-hybrid-${state.package.model.count}pts.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function importPackage(file) {
+    const text = await file.text();
+    const pkg = JSON.parse(text);
+    state.package = pkg;
+    state.original = [];
+    state.decoded = decode(pkg);
+    drawTile(pkg);
+    render();
+    els.decodeBtn.disabled = false;
+    els.downloadBtn.disabled = false;
+    els.packageState.textContent = `Imported ${file.name}`;
+    els.originalMeta.textContent = 'not in package';
+    els.decodedMeta.textContent = `${state.decoded.length.toLocaleString()} pts`;
+    setStats([
+      ['Imported points', pkg.model.count.toLocaleString()],
+      ['Residual payload', fmtBytes(pkg.residual.payloadLength)],
+      ['Residual bits', `${pkg.residual.bits}-bit`],
+      ['Tiles', pkg.tile.count],
+      ['Tile size', `${pkg.tile.size} px`],
+      ['Checksum', pkg.residual.checksum.toString(16)],
+      ['Frequency', pkg.model.frequency.toFixed(2)],
+      ['Harmonics', pkg.model.harmonics]
+    ]);
+    log(`Imported and decoded ${file.name}`, 'ok');
+  }
+
+  for (const input of [els.pointCount, els.frequency, els.harmonics, els.distortion, els.resBits, els.tileSize]) {
+    input.addEventListener('input', updateLabels);
+  }
+  els.encodeBtn.addEventListener('click', runEncode);
+  els.decodeBtn.addEventListener('click', runDecode);
+  els.downloadBtn.addEventListener('click', downloadPackage);
+  els.fileInput.addEventListener('change', event => {
+    const file = event.target.files[0];
+    if (file) importPackage(file).catch(err => log(err.message, 'err'));
+  });
+
+  for (const canvas of [els.originalCanvas, els.decodedCanvas]) {
+    canvas.addEventListener('pointerdown', event => {
+      state.dragging = true;
+      state.lastX = event.clientX;
+      canvas.setPointerCapture(event.pointerId);
+    });
+    canvas.addEventListener('pointermove', event => {
+      if (!state.dragging) return;
+      state.rotation += (event.clientX - state.lastX) * 0.01;
+      state.lastX = event.clientX;
+      render();
+    });
+    canvas.addEventListener('pointerup', () => {
+      state.dragging = false;
+    });
+  }
+
+  window.addEventListener('resize', render);
+  updateLabels();
+  runEncode();
+  log('Prototype ready. Drag either viewport to rotate the projection.', 'warn');
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Body Rubik — MVP</title>
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: #0a0a12; color: #ddd; font-family: ui-monospace, Menlo, monospace; }
+  #info {
+    position: absolute; top: 12px; left: 12px; z-index: 10;
+    background: rgba(0,0,0,0.45); padding: 10px 14px; border-radius: 6px;
+    font-size: 12px; line-height: 1.5; max-width: 320px;
+    pointer-events: none;
+  }
+  #info b { color: #9fd; }
+  #hud {
+    position: absolute; bottom: 12px; right: 12px; z-index: 10;
+    background: rgba(0,0,0,0.45); padding: 8px 12px; border-radius: 6px;
+    font-size: 11px; opacity: 0.8;
+  }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="info">
+  <b>Body Rubik — step 1</b><br>
+  Cuboctahedron · 6 squares + 8 triangles · 14 face-cells.<br>
+  Each face has its own animated procedural color (function-tree style).<br>
+  <br>
+  <b>drag</b> to orbit · <b>scroll</b> to zoom · <b>right-drag</b> to pan
+</div>
+<div id="hud"><span id="fps">--</span> fps</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const V = [
+  [ 1,  1,  0], [-1,  1,  0], [-1, -1,  0], [ 1, -1,  0],
+  [ 1,  0,  1], [-1,  0,  1], [-1,  0, -1], [ 1,  0, -1],
+  [ 0,  1,  1], [ 0, -1,  1], [ 0, -1, -1], [ 0,  1, -1],
+];
+
+const SQUARES = [
+  [0, 8, 1, 11],
+  [3, 9, 2, 10],
+  [4, 8, 5, 9],
+  [7, 11, 6, 10],
+  [0, 4, 3, 7],
+  [1, 5, 2, 6],
+];
+
+const TRIANGLES = [
+  [0, 4, 8], [1, 8, 5], [2, 5, 9], [3, 9, 4],
+  [0, 11, 7], [1, 6, 11], [2, 10, 6], [3, 7, 10],
+];
+
+function buildCuboctahedron() {
+  const positions = [];
+  const faceIds = [];
+  const faceTypes = [];
+  let faceId = 0;
+
+  for (const sq of SQUARES) {
+    const [a, b, c, d] = sq.map(i => V[i]);
+    positions.push(...a, ...b, ...c, ...a, ...c, ...d);
+    for (let k = 0; k < 6; k++) { faceIds.push(faceId); faceTypes.push(0); }
+    faceId++;
+  }
+  for (const tri of TRIANGLES) {
+    const [a, b, c] = tri.map(i => V[i]);
+    positions.push(...a, ...b, ...c);
+    for (let k = 0; k < 3; k++) { faceIds.push(faceId); faceTypes.push(1); }
+    faceId++;
+  }
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geom.setAttribute('faceId',   new THREE.Float32BufferAttribute(faceIds, 1));
+  geom.setAttribute('faceType', new THREE.Float32BufferAttribute(faceTypes, 1));
+  geom.computeVertexNormals();
+  return geom;
+}
+
+const vertexShader = /* glsl */`
+  attribute float faceId;
+  attribute float faceType;
+  varying float vFaceId;
+  varying float vFaceType;
+  varying vec3  vNormal;
+  varying vec3  vWorldPos;
+  varying vec3  vLocalPos;
+  void main() {
+    vFaceId    = faceId;
+    vFaceType  = faceType;
+    vNormal    = normalize(normalMatrix * normal);
+    vLocalPos  = position;
+    vec4 wp    = modelMatrix * vec4(position, 1.0);
+    vWorldPos  = wp.xyz;
+    gl_Position = projectionMatrix * viewMatrix * wp;
+  }
+`;
+
+const fragmentShader = /* glsl */`
+  precision highp float;
+  uniform float uTime;
+  varying float vFaceId;
+  varying float vFaceType;
+  varying vec3  vNormal;
+  varying vec3  vWorldPos;
+  varying vec3  vLocalPos;
+
+  float hash(float n) { return fract(sin(n) * 43758.5453); }
+
+  vec3 paletteA(float t) {
+    return 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + t));
+  }
+  vec3 paletteB(float t) {
+    return 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.15, 0.55) + t) + vec3(0.0, 2.0, 4.0));
+  }
+
+  void main() {
+    float id = vFaceId;
+    float t  = uTime * 0.25;
+
+    float seedA = hash(id * 1.31);
+    float seedB = hash(id * 7.77 + 3.14);
+
+    vec3 base = mix(paletteA(seedA + t * 0.5),
+                    paletteB(seedB + t * 0.7),
+                    0.5 + 0.5 * sin(id * 0.9 + t));
+
+    float wave =
+      sin(vLocalPos.x * 3.0 + t * 1.7 + seedA * 6.28) *
+      sin(vLocalPos.y * 3.0 + t * 1.3 + seedB * 6.28) *
+      sin(vLocalPos.z * 3.0 + t * 1.1);
+    base += 0.18 * wave;
+
+    if (vFaceType > 0.5) base *= 0.9;
+
+    vec3 L = normalize(vec3(0.6, 0.9, 0.7));
+    float diff = 0.55 + 0.45 * max(0.0, dot(vNormal, L));
+
+    vec3 col = base * diff;
+    col = pow(col, vec3(0.85));
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+const scene    = new THREE.Scene();
+scene.background = new THREE.Color(0x0a0a12);
+
+const camera   = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(3.2, 2.4, 4.0);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+
+const material = new THREE.ShaderMaterial({
+  uniforms: { uTime: { value: 0 } },
+  vertexShader,
+  fragmentShader,
+  side: THREE.DoubleSide,
+});
+
+const geometry = buildCuboctahedron();
+const body     = new THREE.Mesh(geometry, material);
+scene.add(body);
+
+const edges = new THREE.LineSegments(
+  new THREE.EdgesGeometry(geometry, 1),
+  new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 })
+);
+body.add(edges);
+
+const halo = new THREE.Mesh(
+  new THREE.SphereGeometry(1.6, 32, 32),
+  new THREE.MeshBasicMaterial({
+    color: 0x223355, transparent: true, opacity: 0.06, side: THREE.BackSide,
+  })
+);
+scene.add(halo);
+
+const axisGroup = new THREE.Group();
+const axisMat   = new THREE.LineBasicMaterial({ color: 0x334455, transparent: true, opacity: 0.25 });
+[[2,0,0],[0,2,0],[0,0,2]].forEach(([x,y,z]) => {
+  const g = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(-x,-y,-z), new THREE.Vector3(x,y,z),
+  ]);
+  axisGroup.add(new THREE.Line(g, axisMat));
+});
+scene.add(axisGroup);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance   = 2.0;
+controls.maxDistance   = 12.0;
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+const clock   = new THREE.Clock();
+const fpsEl   = document.getElementById('fps');
+let frames    = 0;
+let fpsTimer  = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = clock.getDelta();
+  const t  = clock.getElapsedTime();
+
+  material.uniforms.uTime.value = t;
+  body.rotation.y = t * 0.08;
+  body.rotation.x = Math.sin(t * 0.05) * 0.15;
+
+  controls.update();
+  renderer.render(scene, camera);
+
+  frames++;
+  fpsTimer += dt;
+  if (fpsTimer >= 0.5) {
+    fpsEl.textContent = (frames / fpsTimer).toFixed(0);
+    frames = 0; fpsTimer = 0;
+  }
+}
+animate();
+</script>
+</body>
+</html>

@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SHD-CCP | Advanced Geometric Data Services</title>
+    <style>
+        :root {
+            --bg-base: #0f051a;
+            --bg-surface: #1d0a35;
+            --bg-panel: #261145;
+            --accent-primary: #bc13fe;
+            --accent-secondary: #00f3ff;
+            --accent-tertiary: #ff00c1;
+            --text-main: #e0d7ee;
+            --text-muted: #a491bc;
+            --neon-glow: 0 0 10px rgba(188, 19, 254, 0.5), 0 0 20px rgba(188, 19, 254, 0.3);
+            --neon-glow-cyan: 0 0 10px rgba(0, 243, 255, 0.5), 0 0 20px rgba(0, 243, 255, 0.3);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: var(--bg-base);
+            color: var(--text-main);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            line-height: 1.6;
+            overflow-x: hidden;
+        }
+
+        /* Animated Background */
+        .bg-glow {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: 
+                radial-gradient(circle at 20% 30%, rgba(188, 19, 254, 0.05) 0%, transparent 40%),
+                radial-gradient(circle at 80% 70%, rgba(0, 243, 255, 0.05) 0%, transparent 40%);
+            z-index: -1;
+            pointer-events: none;
+        }
+
+        header {
+            padding: 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            max-width: 1200px;
+            margin: 0 auto;
+            position: relative;
+            z-index: 10;
+        }
+
+        .logo {
+            font-size: 1.5rem;
+            font-weight: 800;
+            letter-spacing: 2px;
+            color: var(--text-main);
+            text-decoration: none;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .logo span {
+            color: var(--accent-secondary);
+            text-shadow: var(--neon-glow-cyan);
+        }
+
+        nav ul {
+            display: flex;
+            list-style: none;
+            gap: 2rem;
+        }
+
+        nav a {
+            text-decoration: none;
+            color: var(--text-muted);
+            font-size: 0.9rem;
+            font-weight: 500;
+            transition: color 0.3s ease, text-shadow 0.3s ease;
+        }
+
+        nav a:hover {
+            color: var(--accent-primary);
+            text-shadow: var(--neon-glow);
+        }
+
+        .hero {
+            height: 80vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 2rem;
+            position: relative;
+        }
+
+        .hero h1 {
+            font-size: clamp(2.5rem, 8vw, 5rem);
+            line-height: 1.1;
+            margin-bottom: 1.5rem;
+            background: linear-gradient(to right, #fff, var(--accent-primary), var(--accent-secondary));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            font-weight: 900;
+        }
+
+        .hero p {
+            max-width: 600px;
+            font-size: 1.2rem;
+            color: var(--text-muted);
+            margin-bottom: 2.5rem;
+        }
+
+        .cta-group {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .btn {
+            padding: 0.8rem 2rem;
+            border-radius: 50px;
+            text-decoration: none;
+            font-weight: 600;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+            cursor: pointer;
+            border: none;
+        }
+
+        .btn-primary {
+            background-color: var(--accent-primary);
+            color: white;
+            box-shadow: var(--neon-glow);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 0 15px rgba(188, 19, 254, 0.7);
+        }
+
+        .btn-secondary {
+            background-color: transparent;
+            border: 1px solid var(--accent-secondary);
+            color: var(--accent-secondary);
+        }
+
+        .btn-secondary:hover {
+            background-color: rgba(0, 243, 255, 0.1);
+            box-shadow: var(--neon-glow-cyan);
+        }
+
+        .section-title {
+            text-align: center;
+            margin-bottom: 4rem;
+        }
+
+        .section-title h2 {
+            font-size: 2.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .section-title p {
+            color: var(--text-muted);
+        }
+
+        .services {
+            max-width: 1200px;
+            margin: 0 auto 10rem;
+            padding: 2rem;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
+            gap: 2rem;
+        }
+
+        .card {
+            background: var(--bg-surface);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            padding: 2.5rem;
+            transition: transform 0.3s ease, border-color 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .card:hover {
+            transform: translateY(-10px);
+            border-color: var(--accent-primary);
+        }
+
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 4px;
+            background: linear-gradient(to right, var(--accent-primary), var(--accent-secondary));
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .card:hover::before {
+            opacity: 1;
+        }
+
+        .card-icon {
+            font-size: 2.5rem;
+            margin-bottom: 1.5rem;
+            display: inline-block;
+        }
+
+        .card h3 {
+            font-size: 1.5rem;
+            margin-bottom: 1rem;
+            color: #fff;
+        }
+
+        .card p {
+            color: var(--text-muted);
+            margin-bottom: 2rem;
+        }
+
+        .card-link {
+            color: var(--accent-secondary);
+            text-decoration: none;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .card-link:hover {
+            text-decoration: underline;
+        }
+
+        footer {
+            background: var(--bg-panel);
+            padding: 4rem 2rem;
+            text-align: center;
+            border-top: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .footer-content {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 2rem;
+        }
+
+        .footer-logo {
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: var(--text-muted);
+        }
+
+        .copyright {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            opacity: 0.6;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            header {
+                flex-direction: column;
+                gap: 1.5rem;
+            }
+            nav ul {
+                gap: 1rem;
+            }
+            .hero h1 {
+                font-size: 3rem;
+            }
+            .services {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Abstract Shape */
+        .shape {
+            position: absolute;
+            z-index: -1;
+            filter: blur(80px);
+            border-radius: 50%;
+            opacity: 0.4;
+        }
+
+        .shape-1 {
+            width: 400px;
+            height: 400px;
+            background: var(--accent-primary);
+            top: -100px;
+            right: -100px;
+        }
+
+        .shape-2 {
+            width: 300px;
+            height: 300px;
+            background: var(--accent-secondary);
+            bottom: 20%;
+            left: -100px;
+        }
+    </style>
+</head>
+<body>
+    <div class="bg-glow"></div>
+    <div class="shape shape-1"></div>
+    <div class="shape shape-2"></div>
+
+    <header>
+        <a href="#" class="logo">SHD<span>CCP</span></a>
+        <nav>
+            <ul>
+                <li><a href="#services">Services</a></li>
+                <li><a href="#tools">Tools</a></li>
+                <li><a href="#about">About</a></li>
+                <li><a href="../02_codec/v2_hybrid_codec.html">Hybrid Codec</a></li>
+                <li><a href="v2_container_gui.html">Container GUI</a></li>
+            </ul>
+        </nav>
+    </header>
+
+    <main>
+        <section class="hero">
+            <h1>Geometric Data,<br>Redefined.</h1>
+            <p>Experience the next generation of parametric modeling and adaptive compression. Lossless, efficient, and built for the future of spatial computing.</p>
+            <div class="cta-group">
+                <a href="#services" class="btn btn-primary">Explore Services</a>
+                <a href="../02_codec/v2_hybrid_codec.html" class="btn btn-secondary">Try Prototype</a>
+            </div>
+        </section>
+
+        <section id="services" class="section-title">
+            <h2>Our Core Ecosystem</h2>
+            <p>Integrated solutions for high-performance data management.</p>
+        </section>
+
+        <section class="services">
+            <div class="card">
+                <div class="card-icon">🌀</div>
+                <h3>SHD-CCP Hybrid Codec</h3>
+                <p>Parametric model + adaptive residuals + RGBA tile packing. A revolutionary approach to geometric data compression with round-trip validation.</p>
+                <a href="../02_codec/v2_hybrid_codec.html" class="card-link">Open Prototype →</a>
+            </div>
+
+            <div class="card">
+                <div class="card-icon">📦</div>
+                <h3>Lossless Container</h3>
+                <p>Advanced file, ZIP, and folder container service. Secure, efficient, and optimized for large-scale data integrity.</p>
+                <a href="v2_container_gui.html" class="card-link">Launch GUI →</a>
+            </div>
+
+            <div class="card">
+                <div class="card-icon">🧬</div>
+                <h3>Cellular Simulation</h3>
+                <p>Geometric-biological simulation engines using high-fidelity point cloud models and parametric growth algorithms.</p>
+                <a href="../03_visualization/simulator.html" class="card-link">View Engine →</a>
+            </div>
+
+            <div class="card">
+                <div class="card-icon">☁️</div>
+                <h3>Cloud Infrastructure</h3>
+                <p>Ready-to-deploy Google Cloud configuration with AlloyDB, GCS, and Cloud Run integration. Automated via Terraform.</p>
+                <a href="v2_main.tf" class="card-link">View Config →</a>
+            </div>
+        </section>
+    </main>
+
+    <footer>
+        <div class="footer-content">
+            <div class="footer-logo">SHD-CCP DATA SERVICES</div>
+            <nav>
+                <a href="#">Documentation</a> | 
+                <a href="#">GitHub</a> | 
+                <a href="#">API Status</a>
+            </nav>
+            <p class="copyright">&copy; 2026 SHD-CCP Project. All rights reserved.</p>
+        </div>
+    </footer>
+
+    <script>
+        // Smooth scroll for anchor links
+        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+            anchor.addEventListener('click', function (e) {
+                e.preventDefault();
+                document.querySelector(this.getAttribute('href')).scrollIntoView({
+                    behavior: 'smooth'
+                });
+            });
+        });
+
+        // Simple parallax effect for shapes
+        window.addEventListener('scroll', () => {
+            const scrolled = window.pageYOffset;
+            document.querySelector('.shape-1').style.transform = `translateY(${scrolled * 0.3}px)`;
+            document.querySelector('.shape-2').style.transform = `translateY(${scrolled * -0.2}px)`;
+        });
+    </script>
+</body>
+</html>

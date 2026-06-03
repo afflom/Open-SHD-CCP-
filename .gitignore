@@ -1,0 +1,15 @@
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/
+dist/
+build/
+.env
+*.shdccp
+05_examples/*.shdccp
+package-lock.json
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
