@@ -1,15 +1,31 @@
+# Dependencies
 node_modules/
+package-lock.json
+
+# Environment
+.env
+.env.local
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS
 .DS_Store
 Thumbs.db
-*.log
-.idea/
+
+# IDE
 .vscode/
+.idea/
+*.swp
+*.swo
+
+# Build
 dist/
 build/
-.env
-*.shdccp
-05_examples/*.shdccp
-package-lock.json
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
+*.tmp
+
+# Terraform
+*.tfstate
+*.tfstate.*
+.terraform/
