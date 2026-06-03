@@ -1,33 +1,112 @@
 # Contributing to Open-SHD-CCP
 
-First off, thank you for considering contributing to Open-SHD-CCP! This protocol represents a fundamental shift in how we approach data compression, and we welcome all scientists, mathematicians, and engineers to join us.
+Thank you for your interest in contributing to the SHD-CCP project!
 
-## Getting Started
+## How to Contribute
 
-1. Fork the repository.
-2. Clone your fork locally.
-3. Run `npm install` (once a `package.json` is established) to install dependencies.
-4. Verify your local environment by running the CLI codec locally.
+### Reporting Issues
+
+- Use GitHub Issues
+- Include: version, environment, steps to reproduce, expected vs actual behavior
+- For security issues: email security@shd-ccp.dev (do not open public issue)
+
+### Suggesting Features
+
+- Open a GitHub Discussion first
+- Describe the use case and proposed solution
+- Reference scientific papers if applicable
+
+### Code Contributions
+
+1. Fork the repository
+2. Create a feature branch: `git checkout -b feature/your-feature`
+3. Make your changes
+4. Add tests if applicable
+5. Update documentation
+6. Submit a pull request
+
+## Development Setup
+
+```bash
+git clone https://github.com/loslos321-lab/Open-SHD-CCP-.git
+cd Open-SHD-CCP-
+npm install
+```
 
 ## Coding Standards
 
-- **Formatting**: Use 2 spaces for indentation.
-- **JavaScript**: Prefer ES6+ syntax (`const`, `let`, arrow functions). Ensure no global scope pollution.
-- **Mathematical Accuracy**: When implementing algorithms related to the Seed Hypothesis, document your mathematical proof or refer to `docs/MATHEMATICAL_FOUNDATION.md`.
-- **Comments**: Keep comments focused on *why* not *what*. Document all complex bit-manipulation and hex offsets.
+### JavaScript
 
-## Priorities
+- ES6+ syntax
+- 2-space indentation
+- Semicolons required
+- JSDoc comments for public APIs
 
-We are actively seeking contributions in the following areas (in order of priority):
+### HTML/CSS
 
-1. **Python/NumPy Core**: Implementation of the Sanskrit-Architecture, Grassmannian Manifold, Fibonacci-Cubing, and TQF Solver.
-2. **Test Suite**: We urgently need unit tests covering the 11 block entropy classification methods and encode/decode round-trips.
-3. **Android TFLite NDK**: Porting the generative inference models to run efficiently on mobile.
-4. **Documentation**: Expanding formal specifications.
+- Semantic HTML5
+- CSS custom properties for theming
+- Mobile-first responsive design
+
+### Documentation
+
+- Markdown for all docs
+- Code blocks with language tags
+- ASCII diagrams preferred over images
+
+## Priority Areas
+
+### High Priority
+
+1. **Test Suite**
+   - Unit tests for encode/decode round-trip
+   - Block classification accuracy tests
+   - Checksum validation tests
+   - Performance regression tests
+
+2. **Python Core**
+   - NumPy implementation of parametric model
+   - Grassmannian Manifold operations
+   - Fibonacci-Cubing algorithm
+   - TQF (Temporal Quantum Fibonacci) Solver
+
+### Medium Priority
+
+3. **Documentation**
+   - Formal protocol specification (IETF-style)
+   - Mathematical proofs
+   - Benchmark reports with reproducible results
+   - API documentation
+
+4. **Android Support**
+   - TFLite NDK builds
+   - Mobile-optimized codecs
+   - Touch interface for 3D simulator
+
+### Low Priority
+
+5. **WebAssembly**
+   - Browser-side decoding
+   - Performance-critical paths
+
+6. **P2P Protocol**
+   - Distributed container sharing
+   - Content-addressed storage
 
 ## Review Process
 
-1. Create a descriptive Pull Request against the `main` branch.
-2. Ensure you have not broken backward compatibility with the v2 Container Format.
-3. A core maintainer will review the code for scientific validity and performance overhead.
-4. Once approved, it will be merged into the main line.
+1. All PRs require at least one review
+2. CI must pass (when implemented)
+3. Documentation must be updated
+4. Commit messages should reference issues
+
+## Code of Conduct
+
+- Be respectful and constructive
+- Focus on ideas, not individuals
+- Assume good intent
+- Help newcomers learn
+
+## License
+
+By contributing, you agree that your contributions will be licensed under the MIT License.
