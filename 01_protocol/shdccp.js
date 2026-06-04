@@ -8,6 +8,7 @@ const os = require('os');
 const crypto = require('crypto');
 const zlib = require('zlib');
 const { pipeline } = require('stream/promises');
+const uor = require('./uor.js');
 
 const FILE_MAGIC = Buffer.from('SHDCCP2\n');
 const FOOT_MAGIC = Buffer.from('CCPEND2\n');
@@ -64,6 +65,15 @@ function clampInt(value, min, max, fallback) {
   return Math.max(min, Math.min(max, n));
 }
 
+// Flags that take no value (presence => true). Everything else consumes the next token.
+const BOOLEAN_FLAGS = new Set(['verify', 'force', 'keep-zip', 'witness', 'no-uor', 'no-uor-verify', 'large', 'seal']);
+
+// CM-X1 fidelity commitment. For the lossless codec the admission predicate is
+// byte-exact reconstruction (tolerance 0); a sealed container is one whose every
+// chunk was proven to round-trip in-line during encode (fail-closed).
+const FIDELITY_METRIC = 'byte-exact';
+const FIDELITY_TOLERANCE = 0;
+
 function parseArgs(argv) {
   const args = { _: [] };
   for (let i = 0; i < argv.length; i++) {
@@ -73,7 +83,7 @@ function parseArgs(argv) {
       continue;
     }
     const key = arg.slice(2);
-    if (key === 'verify' || key === 'force' || key === 'keep-zip') {
+    if (BOOLEAN_FLAGS.has(key)) {
       args[key] = true;
     } else {
       args[key] = argv[++i];
@@ -506,23 +516,37 @@ async function encodeFile(inputFile, outFile, options, mode = 'file', originalNa
   writeOffset += FILE_MAGIC.length;
 
   const input = fs.createReadStream(inputFile, { highWaterMark: chunkSize });
-  for await (const chunk of input) {
-    inputHash.update(chunk);
-    const packed = compressChunk(chunk, requestedCodec, options);
-    const chunkHash = crypto.createHash('sha256').update(chunk).digest('hex');
-    const offset = writeOffset;
-    await writeAll(output, packed.data);
-    chunks.push({
-      index,
-      offset,
-      compressedSize: packed.data.length,
-      rawSize: chunk.length,
-      codec: packed.codec,
-      sha256: chunkHash
-    });
-    writeOffset += packed.data.length;
-    readOffset += chunk.length;
-    index++;
+  try {
+    for await (const chunk of input) {
+      inputHash.update(chunk);
+      const packed = compressChunk(chunk, requestedCodec, options);
+      // CM-X1: fail-closed seal — prove this chunk reconstructs byte-exact before
+      // it is admitted into the container. A mismatch aborts the encode.
+      if (options.seal) {
+        const restored = decompressChunk(packed.data, packed.codec);
+        if (!restored.equals(chunk)) {
+          throw new Error(`Fidelity commitment failed: chunk ${index} did not reconstruct (${FIDELITY_METRIC})`);
+        }
+      }
+      const chunkHash = crypto.createHash('sha256').update(chunk).digest('hex');
+      const offset = writeOffset;
+      await writeAll(output, packed.data);
+      chunks.push({
+        index,
+        offset,
+        compressedSize: packed.data.length,
+        rawSize: chunk.length,
+        codec: packed.codec,
+        sha256: chunkHash
+      });
+      writeOffset += packed.data.length;
+      readOffset += chunk.length;
+      index++;
+    }
+  } catch (err) {
+    output.destroy();
+    await fsp.rm(outFile, { force: true });
+    throw err;
   }
 
   const manifest = {
@@ -545,6 +569,17 @@ async function encodeFile(inputFile, outFile, options, mode = 'file', originalNa
     payloadSize: readOffset,
     containerDataSize: writeOffset - FILE_MAGIC.length
   };
+  // CM-X1: record the proven fidelity commitment. It is a top-level manifest field
+  // (not inside `uor`), so the manifest κ-label and witness attest it — the witness
+  // becomes a proof-of-fidelity. Written before the uor block is computed.
+  if (options.seal) {
+    manifest.fidelity = { metric: FIDELITY_METRIC, tolerance: FIDELITY_TOLERANCE, error: 0, verified: true };
+  }
+  // Additive UOR identity: manifest κ-label + commutative CS-G2 composition of the
+  // per-chunk κ-labels. Opt out with --no-uor; σ-axis is parametric via --algo.
+  if (!options['no-uor']) {
+    manifest.uor = await uor.buildContainerUor(manifest, { algo: options.algo });
+  }
   const manifestBytes = Buffer.from(JSON.stringify(manifest), 'utf8');
   const len = Buffer.alloc(4);
   len.writeUInt32LE(manifestBytes.length, 0);
@@ -598,6 +633,19 @@ async function readManifest(containerFile) {
 
 async function decodeFile(containerFile, outPath, options = {}) {
   const { manifest } = await readManifest(containerFile);
+
+  // Prism-style identity check on the manifest before any payload work: re-derive
+  // the manifest/container κ-labels and replay the witness (certify_from_trace).
+  // Catches manifest tampering early. Opt out with --no-uor-verify.
+  let uorReport = { present: false, ok: true, checks: [] };
+  if (!options['no-uor-verify']) {
+    uorReport = await uor.verifyContainer(manifest);
+    if (uorReport.present && !uorReport.ok) {
+      const failed = uorReport.checks.filter(c => !c.ok).map(c => c.name).join(', ');
+      throw new Error(`UOR verification failed (${failed})`);
+    }
+  }
+
   const target = outPath || defaultOutputForDecode(containerFile, manifest);
   const outputFile = manifest.mode === 'zip-dir'
     ? tempPath(`decoded-${Date.now()}-${manifest.originalName}`)
@@ -648,7 +696,8 @@ async function decodeFile(containerFile, outPath, options = {}) {
     manifest,
     outPath: finalTarget,
     restoredBytes,
-    mbps: restoredBytes / 1024 / 1024 / seconds
+    mbps: restoredBytes / 1024 / 1024 / seconds,
+    uor: uorReport
   };
 }
 
@@ -978,18 +1027,138 @@ async function printInfo(file) {
     console.log(`SHD dict:      ${manifest.shd.dictionary ? 'on' : 'off'}`);
   }
   console.log(`SHA-256:       ${manifest.originalSha256}`);
+  if (manifest.fidelity) {
+    const f = manifest.fidelity;
+    console.log(`Fidelity:      sealed (${f.metric}, tolerance ${f.tolerance}, error ${f.error})`);
+  }
+  if (manifest.uor) {
+    console.log(`UOR addr:      ${manifest.uor.addrSpec}`);
+    console.log(`UOR algo:      ${manifest.uor.algo}`);
+    console.log(`UOR manifest:  ${manifest.uor.manifest}`);
+    console.log(`UOR container: ${manifest.uor.container}`);
+    const coords = uor.coordinates(manifest.uor.container);
+    console.log(`Coordinates:   stratum=${coords.stratum} spectrum=${coords.spectrum} pAdic=${JSON.stringify(coords.pAdic)}`);
+  }
+}
+
+// `address <file>`: emit the κ-label of a file under a chosen realization/σ-axis.
+async function addressFile(file, options = {}) {
+  const bytes = await fsp.readFile(file);
+  const realize = options.realize && options.realize !== 'auto'
+    ? options.realize
+    : uor.realizationForExtension(path.extname(file));
+  const { label, grounded } = await uor.address(bytes, {
+    realize,
+    algo: options.algo,
+    witness: Boolean(options.witness)
+  });
+  console.log(`File:          ${file}`);
+  console.log(`Realization:   ${realize}`);
+  console.log(`Algorithm:     ${options.algo || uor.DEFAULT_HASH_ALGO}`);
+  console.log(`κ-label:       ${label}`);
+  if (grounded) {
+    const replay = grounded.verify();
+    console.log(`Witness:       ${replay === label ? 'verified (certify_from_trace)' : 'MISMATCH'}`);
+    console.log(`Fingerprint:   ${Buffer.from(grounded.contentFingerprint()).toString('hex')}`);
+  }
+  const coords = uor.coordinates(label);
+  console.log(`Datum:         ${coords.datum}`);
+  console.log(`Stratum (ν₂):  ${coords.stratum}`);
+  console.log(`Spectrum:      ${coords.spectrum} (${coords.spectrumFrequency})`);
+  console.log(`p-adic:        ${JSON.stringify(coords.pAdic)}`);
+}
+
+// `coords <κ-label | file>`: triadic coordinates (CM-X2) of a κ-label, or of a file's κ-label.
+async function printCoordinates(target, options = {}) {
+  let label = target;
+  if (!uor.isKappaLabel(target)) {
+    const bytes = await fsp.readFile(target);
+    const realize = options.realize && options.realize !== 'auto'
+      ? options.realize
+      : uor.realizationForExtension(path.extname(target));
+    ({ label } = await uor.address(bytes, { realize, algo: options.algo }));
+    console.log(`File:          ${target}`);
+  }
+  const coords = uor.coordinates(label);
+  console.log(`κ-label:       ${coords.label}`);
+  console.log(`Datum:         ${coords.datum}`);
+  console.log(`Stratum (ν₂):  ${coords.stratum} / ${coords.bits} bits`);
+  console.log(`Spectrum:      ${coords.spectrum} (${coords.spectrumFrequency})`);
+  console.log(`p-adic:        ${JSON.stringify(coords.pAdic)}`);
+}
+
+// `verify <container>`: re-derive the UOR labels and re-check every chunk + full-file digest.
+async function verifyContainerFile(file) {
+  const { manifest } = await readManifest(file);
+  const report = await uor.verifyContainer(manifest);
+  console.log(`Container:     ${file}`);
+  console.log(`SHD-CCP v${manifest.version}  (${manifest.chunks.length} chunks)`);
+  if (!report.present) {
+    console.log('UOR:           not present (legacy container — digest checks only)');
+  } else {
+    console.log(`UOR algo:      ${report.algo}`);
+    for (const check of report.checks) {
+      const status = check.ok ? 'PASS' : 'FAIL';
+      const witness = check.name === 'manifest' ? ` (witness ${check.witnessVerified ? 'ok' : 'FAIL'})` : '';
+      console.log(`UOR ${check.name.padEnd(9)} ${status}${witness}`);
+    }
+  }
+
+  // Payload digests: per-chunk + full-file SHA-256.
+  const input = await fsp.open(file, 'r');
+  const hash = crypto.createHash('sha256');
+  let chunksOk = true;
+  try {
+    for (const chunk of manifest.chunks) {
+      const packed = Buffer.alloc(chunk.compressedSize);
+      await input.read(packed, 0, packed.length, chunk.offset);
+      const raw = decompressChunk(packed, chunk.codec);
+      const digest = crypto.createHash('sha256').update(raw).digest('hex');
+      if (raw.length !== chunk.rawSize || digest !== chunk.sha256) {
+        chunksOk = false;
+        console.log(`Chunk ${chunk.index}        FAIL`);
+      }
+      hash.update(raw);
+    }
+  } finally {
+    await input.close();
+  }
+  const fullOk = hash.digest('hex') === manifest.originalSha256;
+  console.log(`Chunk digests  ${chunksOk ? 'PASS' : 'FAIL'}`);
+  console.log(`Full digest    ${fullOk ? 'PASS' : 'FAIL'}`);
+
+  // CM-X1: when sealed, the fidelity record is part of the manifest core, so the
+  // witnessed manifest κ-label (checked above) is the proof-of-fidelity.
+  if (manifest.fidelity) {
+    const witnessed = report.present && report.checks.find(c => c.name === 'manifest')?.witnessVerified;
+    console.log(`Fidelity       ${manifest.fidelity.verified && witnessed ? 'PASS' : 'FAIL'} (${manifest.fidelity.metric}, proof-of-fidelity${witnessed ? ' witnessed' : ''})`);
+  }
+
+  const ok = report.ok && chunksOk && fullOk;
+  console.log(`Result:        ${ok ? 'PASS' : 'FAIL'}`);
+  if (!ok) process.exitCode = 1;
+  return ok;
 }
 
 function usage() {
+  const algos = Object.keys(uor.HASH_ALGORITHMS).join('|');
+  const realizations = Object.keys(uor.REALIZATIONS).join('|');
   console.log(`Usage:
-  node shdccp.js encode <file-or-dir> [out.shdccp] [--codec auto|shd|deflate|brotli|store] [--chunk 4m]
-  node shdccp.js decode <in.shdccp> [output] [--force] [--keep-zip]
-  node shdccp.js info <in.shdccp>
+  node shdccp.js encode <file-or-dir> [out.shdccp] [--codec auto|shd|deflate|brotli|store] [--chunk 4m] [--algo ${algos}] [--seal] [--no-uor]
+  node shdccp.js decode <in.shdccp> [output] [--force] [--keep-zip] [--no-uor-verify]
+  node shdccp.js info   <in.shdccp>
+  node shdccp.js address <file> [--realize auto|${realizations}] [--algo ${algos}] [--witness]
+  node shdccp.js coords <κ-label | file> [--realize ...] [--algo ${algos}]
+  node shdccp.js verify <in.shdccp>
+  node shdccp.js benchmark [--codec auto|shd|deflate|brotli|store] [--level 1-9] [--analysis 0-2] [--large]
 
 Examples:
   node shdccp.js encode ./data archive.shdccp --codec auto --chunk 8m
-  node shdccp.js encode ./backup.zip backup.zip.shdccp
+  node shdccp.js encode ./model.bin model.shdccp --seal          # fail-closed: proof-of-fidelity
   node shdccp.js decode archive.shdccp restored --force
+  node shdccp.js address package.json --witness
+  node shdccp.js coords sha256:7a38bf81...
+  node shdccp.js verify archive.shdccp
 `);
 }
 
@@ -1014,6 +1183,13 @@ async function main() {
     console.log(`Ratio:         ${result.ratio.toFixed(2)}x`);
     console.log(`Throughput:    ${result.mbps.toFixed(1)} MB/s`);
     console.log(`SHA-256:       ${result.manifest.originalSha256}`);
+    if (result.manifest.fidelity) {
+      console.log(`Fidelity:      sealed (${result.manifest.fidelity.metric}, error ${result.manifest.fidelity.error})`);
+    }
+    if (result.manifest.uor) {
+      console.log(`κ-manifest:    ${result.manifest.uor.manifest}`);
+      console.log(`κ-container:   ${result.manifest.uor.container}`);
+    }
     return;
   }
 
@@ -1027,6 +1203,9 @@ async function main() {
     console.log(`Restored:      ${formatBytes(result.restoredBytes)}`);
     console.log(`Throughput:    ${result.mbps.toFixed(1)} MB/s`);
     console.log(`SHA-256:       ${result.manifest.originalSha256}`);
+    if (result.uor && result.uor.present) {
+      console.log(`UOR verify:    ${result.uor.ok ? 'PASS' : 'FAIL'} (${result.uor.algo})`);
+    }
     return;
   }
 
@@ -1037,7 +1216,56 @@ async function main() {
     return;
   }
 
+  if (command === 'address') {
+    const input = args._[1];
+    if (!input) throw new Error('Missing input');
+    await addressFile(path.resolve(input), args);
+    return;
+  }
+
+  if (command === 'coords') {
+    const input = args._[1];
+    if (!input) throw new Error('Missing κ-label or file');
+    // A κ-label is passed verbatim; anything else is resolved as a file path.
+    await printCoordinates(uor.isKappaLabel(input) ? input : path.resolve(input), args);
+    return;
+  }
+
+  if (command === 'verify') {
+    const input = args._[1];
+    if (!input) throw new Error('Missing input');
+    await verifyContainerFile(path.resolve(input));
+    return;
+  }
+
+  if (command === 'benchmark') {
+    await runBenchmark(args);
+    return;
+  }
+
   throw new Error(`Unknown command: ${command}`);
 }
 
-main().catch(err => fail(err.message));
+if (require.main === module) {
+  main().catch(err => fail(err.message));
+}
+
+// Library surface so the codec is reusable (and testable) without spawning the CLI.
+module.exports = {
+  VERSION,
+  encodeInput,
+  encodeFile,
+  decodeFile,
+  readManifest,
+  compressChunk,
+  decompressChunk,
+  shdCompressChunk,
+  shdDecompressChunk,
+  classifyBlock,
+  getShdOptions,
+  crc32,
+  parseSize,
+  zipDirectory,
+  unzipToDir,
+  uor
+};

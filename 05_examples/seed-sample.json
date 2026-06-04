@@ -1,0 +1,8 @@
+{
+  "name": "torus-knot",
+  "seedHypothesis": "generative function + residual",
+  "generator": { "kind": "harmonic", "phi": 1.618033988749895, "frequency": 3.0, "harmonics": 5 },
+  "points": 50000,
+  "residualBits": 8,
+  "note": "Sample SHD-CCP object: we store the intent of geometry, not the geometry."
+}

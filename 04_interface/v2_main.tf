@@ -8,6 +8,12 @@ variable "project_id" {
   type        = string
 }
 
+variable "container_image" {
+  description = "Container image for the Cloud Run service. Defaults to GCP's hello image for the initial apply; pass the pushed SHD-CCP image (e.g. via deploy.ps1) on subsequent applies."
+  type        = string
+  default     = "us-docker.pkg.dev/cloudrun/container/hello"
+}
+
 # 1. Enable Necessary Google Cloud APIs
 resource "google_project_service" "enabled_apis" {
   for_each = toset([
@@ -148,9 +154,10 @@ resource "google_cloud_run_v2_service" "shd_api" {
     }
 
     containers {
-      # This placeholder should be updated after the first image push
-      image = "us-docker.pkg.dev/cloudrun/container/hello" 
-      
+      # Parametric: defaults to the hello image for the first apply, then the
+      # pushed SHD-CCP image via -var="container_image=…" (see deploy.ps1).
+      image = var.container_image
+
       ports {
         container_port = 8080
       }

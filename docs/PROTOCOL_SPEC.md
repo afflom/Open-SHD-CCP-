@@ -1,8 +1,42 @@
 # SHD-CCP Protocol Specification v2
 
+**Status:** Normative. This document specifies the on-the-wire SHD-CCP container
+format and the requirements an implementation MUST satisfy. The companion
+[CONFORMANCE.md](CONFORMANCE.md) states the testable contract and
+[VERIFICATION.md](VERIFICATION.md) records how it is validated.
+
+## 0. Requirements Language
+
+The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHALL**, **SHALL NOT**,
+**SHOULD**, **MAY**, and **OPTIONAL** in this document are to be interpreted as
+described in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119) and
+[RFC 8174](https://www.rfc-editor.org/rfc/rfc8174) when, and only when, they
+appear in all capitals.
+
+All multi-byte integer fields are unsigned little-endian unless stated otherwise.
+The manifest is UTF-8 JSON ([RFC 8259](https://www.rfc-editor.org/rfc/rfc8259)).
+
 ## 1. Introduction
 
 This document specifies the SHD-CCP (Symbolic High-Dimensional Context - Compressive Cognitive Protocol) container format version 2.
+
+### 1.1 Container grammar (ABNF)
+
+The byte layout is defined by [RFC 5234](https://www.rfc-editor.org/rfc/rfc5234) ABNF:
+
+```abnf
+container      = file-magic *chunk-data manifest manifest-len footer
+file-magic     = %x53.48.44.43.43.50.32.0A          ; "SHDCCP2\n"
+footer         = %x43.43.50.45.4E.44.32.0A          ; "CCPEND2\n"
+chunk-data     = *OCTET                              ; codec-specific payload
+manifest       = 1*OCTET                             ; UTF-8 JSON object
+manifest-len   = 4OCTET                              ; uint32 LE = length(manifest)
+```
+
+A reader **MUST** locate the manifest by reading `footer` at `EOF-8`,
+`manifest-len` at `EOF-12`, and the manifest at `EOF-12-manifest_len`. A reader
+**MUST** reject a file whose `file-magic` or `footer` does not match, or whose
+computed manifest offset is less than `len(file-magic)`.
 
 ## 2. File Format
 
@@ -126,6 +160,7 @@ Method IDs:
 | chunks | array | Yes | Chunk metadata array |
 | payloadSize | integer | Yes | Total uncompressed size |
 | containerDataSize | integer | Yes | Total compressed size |
+| uor | object | No | UOR/prism content-addressing block (additive; see §4.4) |
 
 ### 4.2 SHD Configuration
 
@@ -171,6 +206,77 @@ Method IDs:
   "containerDataSize": 524288
 }
 ```
+
+### 4.4 UOR Block (optional, additive)
+
+The `uor` block carries the container's UOR/prism content-addressing identity. It
+is **additive and backward-compatible**: the container version stays `2`, readers
+that predate it ignore the field, and containers without it remain valid. See
+[UOR_INTEGRATION.md](UOR_INTEGRATION.md) for the conceptual model.
+
+```json
+{
+  "addrSpec": "@uor-foundation/uor-addr@0.2.0",
+  "algo": "sha256",
+  "realization": "json",
+  "manifest": "sha256:d1ea8ddb…ba14",
+  "container": "sha256:38d1624d…3270"
+}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| addrSpec | string | Addressing substrate + installed version (read at runtime) |
+| algo | string | σ-axis: `sha256` \| `blake3` \| `sha3-256` \| `keccak256` \| `sha512` |
+| realization | string | Canonical form used (`json` for manifests) |
+| manifest | string | κ-label of the canonical manifest **excluding this `uor` block** |
+| container | string | κ-label = commutative CS-G2 fold of the per-chunk κ-labels |
+
+**κ-label format.** `<algorithm>:<lowercase-hex-digest>`. The digest length is
+algorithm-dependent (sha256 → 64 hex chars; sha512 → 128) — validate by
+structure, never by a fixed length.
+
+**Derivation.**
+
+- *Chunk κ-label*: the κ-label of the chunk's canonical metadata object
+  (`{index, offset, compressedSize, rawSize, codec, sha256}`), which already binds
+  the chunk's raw SHA-256.
+- *Container κ-label*: fold `CS-G2(left, right)` (commutative ⇒ order-independent)
+  over the chunk κ-labels. A single-chunk container collapses to that chunk's
+  κ-label; the empty container uses the κ-label of the canonical empty list `[]`.
+- *Manifest κ-label*: the κ-label of the canonical manifest JSON with the `uor`
+  field removed.
+
+**Verification.** A decoder re-derives both κ-labels and replays the manifest's
+prism witness (`certify_from_trace`); any mismatch aborts the decode. This is in
+addition to the per-chunk and full-file SHA-256 checks of §5.1.
+
+### 4.5 Fidelity Block (optional, additive)
+
+A *sealed* container carries a top-level `fidelity` field recording a proven
+reconstruction commitment. It is OPTIONAL and additive (container version stays
+`2`).
+
+```json
+{ "metric": "byte-exact", "tolerance": 0, "error": 0, "verified": true }
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| metric | string | Reconstruction metric. For the lossless codec: `byte-exact`. |
+| tolerance | number | Maximum permitted reconstruction error. For `byte-exact`: `0`. |
+| error | number | Measured reconstruction error achieved. For a sealed lossless container: `0`. |
+| verified | boolean | MUST be `true`; a sealed container is only produced when admission held. |
+
+**Requirements.**
+
+- When sealing, the encoder **MUST** prove every chunk reconstructs within
+  `tolerance` *before* writing it, and **MUST** fail closed (produce no
+  container) otherwise.
+- The `fidelity` field is part of the manifest core and therefore covered by the
+  manifest κ-label (§4.4); the manifest witness is thus a **proof-of-fidelity**.
+- A verifier **MUST** treat a `fidelity` record whose `verified` is not `true`,
+  or whose manifest witness does not replay, as a failure.
 
 ## 5. Checksum Algorithms
 
@@ -310,3 +416,12 @@ def entropy(data):
 |---------|------|---------|
 | 1.0 | 2025 | Initial release |
 | 2.0 | 2026 | Block-based compression, 11 methods, SHA-256 |
+| 2.0+uor | 2026 | Additive `uor` block: UOR/prism κ-label identity + verification (§4.4) |
+| 2.0+seal | 2026 | Additive `fidelity` block: proof-of-fidelity for sealed containers (§4.5) |
+
+## 9. Conformance
+
+An implementation is conformant iff it satisfies the RFC 2119 requirements in this
+document and the testable contract in [CONFORMANCE.md](CONFORMANCE.md), as
+validated against the external vectors and witnesses described in
+[VERIFICATION.md](VERIFICATION.md).

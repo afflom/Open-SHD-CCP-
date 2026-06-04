@@ -69,12 +69,47 @@ Blocks are classified by entropy analysis before codec selection:
 - **delta**: delta1 ≥ 0.30 → DELTA1_DEFLATE
 - **binary**: default → DEFLATE + predictors
 
+<a id="content-addressing"></a>
+## Content Addressing & Verification (UOR/prism)
+
+A SHD-CCP object **is a seed** — a tiny generative function plus a compressible
+residual. The [UOR/prism](https://github.com/UOR-Foundation) stack, via the
+[`@uor-foundation/uor-addr`](https://github.com/UOR-Foundation/uor-addr) npm
+package, gives that seed a canonical, verifiable **address**: a **κ-label** of the
+form `sha256:<hex>`. The κ-label is the *intent of geometry* made addressable.
+
+- **Container identity.** Each container's manifest carries an additive `uor`
+  block: a **manifest κ-label** and a **container κ-label** formed by the
+  commutative `CS-G2` composition of the per-chunk κ-labels (order-independent).
+- **Verification.** `decode` and `verify` replay the manifest's **prism witness**
+  (`certify_from_trace`) and re-derive the κ-labels, *in addition to* the existing
+  per-chunk and full-file SHA-256 — layering identity integrity over payload
+  integrity.
+- **Parametric, no magic numbers.** The σ-axis (hash algorithm:
+  `sha256`/`blake3`/`sha3-256`/`keccak256`/`sha512`) and the addressing
+  realization are selectable; κ-labels are validated by structure, never a fixed
+  length. The codec round-trip is **untouched** — UOR is the layer above it.
+- **Backward compatible.** The container stays format v2; the `uor` block is
+  additive (opt out with `--no-uor`), and legacy containers still decode.
+- **Proof-of-fidelity (`--seal`).** A *sealed* encode is fail-closed: it proves
+  every chunk reconstructs byte-exact before admitting it, recording a witnessed
+  `fidelity` commitment (the encode≅mine pattern).
+- **Triadic coordinates.** `coords` reports `{datum, stratum (ν₂), spectrum,
+  p-adic}` for any κ-label — structural coordinates that stratify the address space.
+
+The substrate is itself validated against external authoritative artifacts
+(Unicode/FIPS/RFC/W3C/ITU-T test vectors) and Lean machine-proofs — so this
+project inherits that V&V instead of hand-rolling a hashing scheme. Full details:
+[docs/UOR_INTEGRATION.md](docs/UOR_INTEGRATION.md).
+
 ## Project Structure
 
 ```text
 Open-SHD-CCP-
+├── package.json              # npm package (Node ≥20, @uor-foundation/uor-addr)
 ├── 01_protocol/              # Core protocol & CLI engine
 │   ├── shdccp.js             # Main Node.js CLI implementation
+│   ├── uor.js                # prism/UOR addressing, composition & verification seam
 │   ├── shdccp_gui.js         # Local server for web interfaces
 │   └── database_schema.sql   # Database schema (optional)
 │
@@ -97,6 +132,11 @@ Open-SHD-CCP-
 │
 ├── 05_examples/              # Sample .shdccp data packages
 │
+├── tests/                    # node:test suite (round-trip, classify, UOR, conformance)
+│   └── vectors/              # external validation vectors (FIPS, RFC 8785, UAX #15)
+├── .github/workflows/ci.yml  # CI / V&V gate
+├── docs/                     # CONCEPTUAL_MODEL · ARCHITECTURE · PROTOCOL_SPEC · CONFORMANCE · VERIFICATION · UOR_INTEGRATION
+│
 ├── main.tf                   # Terraform base configuration
 ├── v2_main.tf                # Terraform v2 infrastructure
 ├── Dockerfile                # Containerization
@@ -110,7 +150,7 @@ Open-SHD-CCP-
 
 ### Prerequisites
 
-- Node.js v16.x or higher
+- Node.js v20.x or higher (required by the UOR addressing layer)
 - Modern web browser with WebGL support
 - Terraform (optional, for cloud deployment)
 
@@ -119,7 +159,12 @@ Open-SHD-CCP-
 ```bash
 git clone https://github.com/loslos321-lab/Open-SHD-CCP-.git
 cd Open-SHD-CCP-
+npm install
 ```
+
+`npm install` pulls in [`@uor-foundation/uor-addr`](https://github.com/UOR-Foundation/uor-addr),
+the prism/UOR content-addressing substrate (see
+[Content Addressing & Verification](#content-addressing)).
 
 ### CLI Usage
 
@@ -130,19 +175,31 @@ node 01_protocol/shdccp.js encode ./data.bin ./data.shdccp --codec auto --chunk 
 # Decode a container
 node 01_protocol/shdccp.js decode ./data.shdccp ./restored.bin --force
 
-# Inspect container metadata
+# Inspect container metadata (now includes the UOR κ-labels)
 node 01_protocol/shdccp.js info ./data.shdccp
+
+# κ-label any file (UOR/prism content address) with a verifiable witness
+node 01_protocol/shdccp.js address ./data.json --witness
+
+# Re-derive the κ-labels and re-check every chunk + full-file digest
+node 01_protocol/shdccp.js verify ./data.shdccp
 
 # Run benchmark suite
 node 01_protocol/shdccp.js benchmark --codec shd --level 4 --analysis 1
 ```
 
+### Tests
+
+```bash
+npm test    # round-trip, block classification, and UOR addressing/verification
+```
+
 ### Web GUI
 
 ```bash
-# Start the GUI server
+# Start the GUI server (default port 8787; override with SHDCCP_GUI_PORT or an arg)
 node 01_protocol/shdccp_gui.js
-# Then open http://localhost:3000/04_interface/v2_container_gui.html
+# Then open http://localhost:8787/  (tabs: Encode · Decode · Info · Address · Verify)
 ```
 
 ### 3D Simulator
@@ -167,17 +224,17 @@ Open `02_codec/v2_hybrid_codec.html` for the browser-based encoding/decoding dem
 
 | Version | Status | Description |
 |---------|--------|-------------|
-| **v1.0.0** | ✅ Current | JavaScript/Node.js reference implementation |
+| v1.0.0 | ✅ Released | JavaScript/Node.js reference implementation |
+| **v1.1.0** | ✅ Current | prism/UOR content-addressing, verification & composition; fidelity-commitment (`--seal`) + triadic coordinates; normative spec; test suite; CI |
 | v2.0.0 | 🔄 Planned | Python/NumPy core engine (Sanskrit-Architecture, Grassmannian Manifold, Fibonacci-Cubing, TQF Solver) |
 | v2.1.0 | 📋 Planned | Android TFLite NDK builds |
-| v2.2.0 | 📋 Planned | Comprehensive test suite |
 | v3.0.0 | 📋 Planned | Formal protocol specification document (IETF-style) |
 
 ### Known Limitations
 
 - No Python/NumPy core engine in this release (planned for v2.0)
 - No Android TFLite NDK support (planned for v2.1)
-- Test suite is minimal (contributions needed)
+- κ-labels are not yet surfaced in the browser GUIs (uor-addr is browser-ESM)
 - Formal protocol specification is draft-only
 
 ## License

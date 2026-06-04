@@ -1,0 +1,25 @@
+{
+  "standard": "RFC 8785 — JSON Canonicalization Scheme (JCS) over RFC 8259 JSON",
+  "source": "RFC 8785: a canonical serialization is independent of object member order and insignificant whitespace; RFC 8259 distinguishes value types",
+  "url": "https://www.rfc-editor.org/rfc/rfc8785",
+  "validates": "Structural equivalence (CM-C7) and type distinction (RFC 8259) at the addressing boundary — architecture component AR-4.",
+  "vectors": [
+    {
+      "id": "jcs-order-and-whitespace-invariance",
+      "realize": "json",
+      "algo": "sha256",
+      "equivalentInputsUtf8": [
+        "{\"a\":1,\"b\":2}",
+        "{ \"b\" : 2 , \"a\" : 1 }",
+        "{\n  \"a\": 1,\n  \"b\": 2\n}"
+      ],
+      "label": "sha256:43258cff783fe7036d8a43033f830adfc60ec037382473548ac742b888292777"
+    },
+    {
+      "id": "rfc8259-type-distinction",
+      "realize": "json",
+      "algo": "sha256",
+      "distinctInputsUtf8": ["42", "\"42\""]
+    }
+  ]
+}

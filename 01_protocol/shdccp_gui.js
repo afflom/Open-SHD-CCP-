@@ -87,6 +87,8 @@ function buildEncodeArgs(body) {
   if (!['auto', 'shd', 'deflate', 'brotli', 'store'].includes(codec)) throw new Error('Invalid codec');
   args.push('--codec', codec);
   if (body.chunk && String(body.chunk).trim()) args.push('--chunk', String(body.chunk).trim());
+  if (body.algo && String(body.algo).trim()) args.push('--algo', String(body.algo).trim());
+  if (body.noUor) args.push('--no-uor');
   if (body.keepZip) args.push('--keep-zip');
   return args;
 }
@@ -96,6 +98,16 @@ function buildDecodeArgs(body) {
   if (body.output && String(body.output).trim()) args.push(String(body.output).trim());
   if (body.force) args.push('--force');
   if (body.keepZip) args.push('--keep-zip');
+  return args;
+}
+
+function buildAddressArgs(params) {
+  const args = ['address', requireString(params.get('file'), 'File path')];
+  const realize = (params.get('realize') || '').trim();
+  const algo = (params.get('algo') || '').trim();
+  if (realize) args.push('--realize', realize);
+  if (algo) args.push('--algo', algo);
+  if (params.get('witness') === 'true') args.push('--witness');
   return args;
 }
 
@@ -128,6 +140,19 @@ async function routeApi(req, res, url) {
     if (req.method === 'POST' && url.pathname === '/api/decode') {
       const body = await readBody(req);
       const result = await runCli(buildDecodeArgs(body));
+      send(res, result.ok ? 200 : 400, result);
+      return;
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/address') {
+      const result = await runCli(buildAddressArgs(url.searchParams));
+      send(res, result.ok ? 200 : 400, result);
+      return;
+    }
+
+    if (req.method === 'GET' && url.pathname === '/api/verify') {
+      const file = requireString(url.searchParams.get('file'), 'Container file');
+      const result = await runCli(['verify', file]);
       send(res, result.ok ? 200 : 400, result);
       return;
     }
@@ -311,6 +336,8 @@ const html = String.raw`<!DOCTYPE html>
       <button class="tab active" data-tab="encode">Encode</button>
       <button class="tab" data-tab="decode">Decode</button>
       <button class="tab" data-tab="info">Info</button>
+      <button class="tab" data-tab="address">Address</button>
+      <button class="tab" data-tab="verify">Verify</button>
     </div>
 
     <section class="form active" id="encode">
@@ -335,6 +362,21 @@ const html = String.raw`<!DOCTYPE html>
           <input id="encChunk" value="4m">
         </div>
       </div>
+      <div class="inline">
+        <div>
+          <label>σ-axis (UOR algorithm)</label>
+          <select id="encAlgo">
+            <option value="sha256">sha256</option>
+            <option value="blake3">blake3</option>
+            <option value="sha3-256">sha3-256</option>
+            <option value="keccak256">keccak256</option>
+            <option value="sha512">sha512</option>
+          </select>
+        </div>
+        <div>
+          <label class="check" style="margin-top:28px"><input id="encNoUor" type="checkbox">Disable UOR block</label>
+        </div>
+      </div>
       <label class="check"><input id="encKeepZip" type="checkbox">Keep temporary ZIP for folders</label>
       <button class="primary" data-action="encode">Encode</button>
       <p class="hint">Existing ZIP files are treated as ordinary binary files and restored byte-for-byte.</p>
@@ -356,6 +398,49 @@ const html = String.raw`<!DOCTYPE html>
       <label>Container path</label>
       <input id="infoInput" placeholder="C:\path\archive.shdccp">
       <button class="primary" data-action="info">Inspect</button>
+    </section>
+
+    <section class="form" id="address">
+      <h2>Address</h2>
+      <label>File path</label>
+      <input id="addrInput" placeholder="C:\path\file.json">
+      <div class="inline">
+        <div>
+          <label>Realization</label>
+          <select id="addrRealize">
+            <option value="auto">auto</option>
+            <option value="json">json</option>
+            <option value="cbor">cbor</option>
+            <option value="xml">xml</option>
+            <option value="asn1">asn1</option>
+            <option value="sexp">sexp</option>
+            <option value="schema-document">schema-document</option>
+            <option value="schema-photo">schema-photo</option>
+            <option value="schema-signed">schema-signed</option>
+          </select>
+        </div>
+        <div>
+          <label>σ-axis (algorithm)</label>
+          <select id="addrAlgo">
+            <option value="sha256">sha256</option>
+            <option value="blake3">blake3</option>
+            <option value="sha3-256">sha3-256</option>
+            <option value="keccak256">keccak256</option>
+            <option value="sha512">sha512</option>
+          </select>
+        </div>
+      </div>
+      <label class="check"><input id="addrWitness" type="checkbox" checked>Emit verifiable witness (certify_from_trace)</label>
+      <button class="primary" data-action="address">Address</button>
+      <p class="hint">Emits a κ-label content address for the file under the chosen canonical form and σ-axis.</p>
+    </section>
+
+    <section class="form" id="verify">
+      <h2>Verify</h2>
+      <label>Container path</label>
+      <input id="verifyInput" placeholder="C:\path\archive.shdccp">
+      <button class="primary" data-action="verify">Verify</button>
+      <p class="hint">Re-derives the UOR κ-labels and re-checks every chunk + full-file digest.</p>
     </section>
   </aside>
 
@@ -431,6 +516,8 @@ async function run(action) {
         output: $('encOutput').value.trim(),
         codec: $('encCodec').value,
         chunk: $('encChunk').value.trim(),
+        algo: $('encAlgo').value,
+        noUor: $('encNoUor').checked,
         keepZip: $('encKeepZip').checked
       });
     } else if (action === 'decode') {
@@ -441,6 +528,22 @@ async function run(action) {
         force: $('decForce').checked,
         keepZip: $('decKeepZip').checked
       });
+    } else if (action === 'address') {
+      inputPath = $('addrInput').value.trim();
+      const q = new URLSearchParams({
+        file: inputPath,
+        realize: $('addrRealize').value,
+        algo: $('addrAlgo').value,
+        witness: String($('addrWitness').checked)
+      });
+      const res = await fetch('/api/address?' + q.toString());
+      result = await res.json();
+      result.ok = result.ok && res.ok;
+    } else if (action === 'verify') {
+      inputPath = $('verifyInput').value.trim();
+      const res = await fetch('/api/verify?file=' + encodeURIComponent(inputPath));
+      result = await res.json();
+      result.ok = result.ok && res.ok;
     } else {
       inputPath = $('infoInput').value.trim();
       const res = await fetch('/api/info?file=' + encodeURIComponent(inputPath));

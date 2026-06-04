@@ -1,0 +1,50 @@
+{
+  "name": "open-shd-ccp",
+  "version": "1.1.0",
+  "description": "JavaScript/Node.js reference implementation of SHD-CCP (Symbolic High-Dimensional Context - Compressive Cognitive Protocol), with prism/UOR content-addressing, verification, and composition via @uor-foundation/uor-addr.",
+  "license": "MIT",
+  "author": "SHD-CCP Framework",
+  "homepage": "https://github.com/loslos321-lab/Open-SHD-CCP-",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/loslos321-lab/Open-SHD-CCP-.git"
+  },
+  "bin": {
+    "shdccp": "01_protocol/shdccp.js"
+  },
+  "main": "01_protocol/shdccp.js",
+  "files": [
+    "01_protocol/",
+    "docs/",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test \"tests/*.test.js\"",
+    "encode": "node 01_protocol/shdccp.js encode",
+    "decode": "node 01_protocol/shdccp.js decode",
+    "address": "node 01_protocol/shdccp.js address",
+    "verify": "node 01_protocol/shdccp.js verify",
+    "info": "node 01_protocol/shdccp.js info",
+    "gui": "node 01_protocol/shdccp_gui.js"
+  },
+  "dependencies": {
+    "@uor-foundation/uor-addr": "^0.2.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "shd-ccp",
+    "compression",
+    "codec",
+    "content-addressing",
+    "uor",
+    "prism",
+    "kappa-label",
+    "sha256",
+    "verification",
+    "seed-hypothesis"
+  ]
+}

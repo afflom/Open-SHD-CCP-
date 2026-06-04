@@ -1,0 +1,18 @@
+{
+  "standard": "Unicode UAX #15 — Normalization Form C (applied to JSON strings under RFC 8785)",
+  "source": "Unicode Standard Annex #15, canonical equivalence; the classic U+00C5 vs U+0041 U+030A example",
+  "url": "https://www.unicode.org/reports/tr15/",
+  "validates": "Unicode-normalization arm of structural equivalence (CM-C7) — architecture component AR-4. Distinct UTF-8 byte sequences that are NFC-equivalent must share one κ-label.",
+  "vectors": [
+    {
+      "id": "nfc-A-ring-above",
+      "realize": "json",
+      "algo": "sha256",
+      "composedCodepoints": [197],
+      "decomposedCodepoints": [65, 778],
+      "composedJsonBytesHex": "22c38522",
+      "decomposedJsonBytesHex": "2241cc8a22",
+      "label": "sha256:20d8dab8ec900ac4fb89517b03abf6cf0c88fb9488ad3530519d98e9b6a6046c"
+    }
+  ]
+}
